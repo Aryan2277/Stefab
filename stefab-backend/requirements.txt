@@ -1,0 +1,31 @@
+fastapi==0.111.0
+uvicorn[standard]==0.30.1
+sqlalchemy==2.0.31
+alembic==1.13.2
+psycopg2-binary==2.9.9
+pydantic==2.8.2
+pydantic-settings==2.3.4
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.9
+# NumPy 2.x breaks prophet==1.1.5 (np.float_ was removed), so this cap is
+# required for the containerized image to import and run Prophet at all.
+numpy==1.26.4
+pandas==2.2.2
+openpyxl==3.1.5
+prophet==1.1.5
+# prophet 1.1.5 ships a trimmed cmdstan-2.33.1 (bin/ + stan/, no makefile).
+# cmdstanpy >=1.2.1 rejects it as "missing makefile", so Prophet fails to
+# initialize and forecasts silently fall back to the statistical baseline.
+cmdstanpy==1.2.0
+scikit-learn==1.6.1
+chronos-forecasting==2.2.2
+transformers==4.57.3
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.6.0+cpu
+redis==5.0.7
+slowapi==0.1.9
+httpx==0.27.0
+pytest==8.2.2
+pytest-asyncio==0.23.7
+loguru==0.7.2

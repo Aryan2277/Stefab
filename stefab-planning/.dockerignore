@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.git/
+.env
+.env.*
+!.env.docker.example
+*.log
+npm-debug.log*
+.vscode/
+.idea/
+STATUS.md
+AUDIT.md

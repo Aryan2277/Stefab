@@ -1,0 +1,21 @@
+machine_code,region_name,segment_name,order_date,quantity,unit_price,status
+AXS15,North India,Hotels,2026-08-01,6,285000,confirmed
+AXE20,South India,Hospitals,2026-08-02,4,345000,confirmed
+D50,West India,Commercial Laundries,2026-08-03,8,195000,confirmed
+D80,North India,Hotels,2026-08-04,5,265000,confirmed
+FI120,East India,Textile,2026-08-05,3,425000,confirmed
+FI180,South India,Hospitals,2026-08-06,2,585000,confirmed
+TW300,Export,Industrial,2026-08-08,1,1850000,confirmed
+DC50,West India,Commercial Laundries,2026-08-10,4,475000,confirmed
+HX25,North India,Hotels,2026-08-12,5,165000,confirmed
+FP10,South India,Textile,2026-08-14,6,125000,confirmed
+AXS15,West India,Commercial Laundries,2026-08-15,4,285000,confirmed
+AXE20,East India,Government,2026-08-16,3,345000,confirmed
+D50,North India,Hospitals,2026-08-18,6,195000,confirmed
+D80,South India,Hotels,2026-08-19,3,265000,confirmed
+FI120,West India,Commercial Laundries,2026-08-20,2,425000,confirmed
+TW300,North India,Hospitals,2026-08-21,1,1850000,confirmed
+DC50,Export,Industrial,2026-08-22,2,475000,confirmed
+HX25,South India,Hotels,2026-08-23,4,165000,confirmed
+FP10,East India,Textile,2026-08-24,5,125000,confirmed
+AXS15,North India,Hotels,2026-08-24,3,285000,confirmed

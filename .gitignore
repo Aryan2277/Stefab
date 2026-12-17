@@ -1,0 +1,47 @@
+# Python / Backend
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.env
+.venv/
+*.sqlite3
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.npm/
+
+# IDE / OS
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+
+# Local verification artifacts
+stefab-backend/.pgtest/
+stefab-backend/.pgdata/
+stefab-backend/uvicorn_test.log
+stefab-planning/vite_test.log
+
+stefab-planning/vite.out
+
+# Demo-day credentials and local backups stay out of git
+*.local.md
+.demo-accounts.json
+backups/
+
+# Autostart / transcript logs
+stefab-planning/logs/
+
+# Local environment overrides never go to git (they hold real secrets)
+stefab-planning/.env.local
+stefab-planning/.env.*.local
+stefab-backend/postgres.log

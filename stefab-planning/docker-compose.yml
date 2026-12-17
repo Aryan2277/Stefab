@@ -1,0 +1,210 @@
+# Stefab Smart Planning - Docker deployment package
+#
+# Local / bundled database (default):
+#   docker compose up -d --build --wait
+#   docker compose run --rm migrate
+#
+# External database (e.g. the company host's managed PostgreSQL):
+#   set APP_DATABASE_URL (runtime role) and APP_MIGRATION_DATABASE_URL (owner role)
+#   docker compose up -d --build --wait backend frontend redis
+#   docker compose run --rm migrate
+#
+# Named Cloudflare Tunnel (permanent HTTPS hostname):
+#   set CLOUDFLARE_TUNNEL_TOKEN in .env, then
+#   docker compose --profile tunnel up -d tunnel
+#
+# See DEPLOYMENT.md for the staging and production runbooks.
+
+name: stefab-planning
+
+# Container logs are rotated: an unattended host must not fill its disk with a
+# multi-gigabyte json.log after a few months of traffic.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    # PostgreSQL 18 matches the Neon server major version, so a Neon backup
+    # restores here unchanged (16 rejects PG18-only SET statements).
+    image: ${POSTGRES_IMAGE:-postgres:18-alpine}
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-stefab}
+      POSTGRES_USER: ${POSTGRES_USER:-stefab_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      # PostgreSQL 18 keeps its cluster in a subdirectory, so the volume mounts
+      # on /var/lib/postgresql (mounting .../data is rejected by 18+).
+      - stefab_db_data:/var/lib/postgresql
+      # Configurable host backup path mount (Windows path via Docker Desktop), e.g. C:/stefab-backups:/backups
+      - ${HOST_BACKUP_PATH:-./backups}:/backups
+    ports:
+      # Loopback-only by default: the database is not reachable from the LAN.
+      # Set DB_BIND=0.0.0.0 deliberately if you need remote psql access.
+      - "${DB_BIND:-127.0.0.1}:${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-stefab_app} -d ${POSTGRES_DB:-stefab}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      # Loopback-only by default; Redis has no auth in this compose file.
+      - "${REDIS_BIND:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ../stefab-backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    logging: *default-logging
+    init: true
+    stop_grace_period: 30s
+    depends_on:
+      # `required: false` is what makes external-database mode work: when the
+      # bundled db service is not started, the API waits for nothing instead of
+      # failing on an unsatisfiable dependency.
+      db:
+        condition: service_healthy
+        required: false
+      redis:
+        condition: service_healthy
+    environment:
+      # Runtime connection. Defaults to the bundled db service; set
+      # APP_DATABASE_URL to point the same image at an external database.
+      DATABASE_URL: ${APP_DATABASE_URL:-postgresql://${POSTGRES_USER:-stefab_app}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-stefab}}
+      # Owner/migration connection. Empty falls back to DATABASE_URL (fine for a
+      # single-role deployment; separate it on a real host).
+      MIGRATION_DATABASE_URL: ${APP_MIGRATION_DATABASE_URL:-}
+      # A value already present in DATABASE_URL (Neon: ?sslmode=require) wins.
+      DB_SSLMODE: ${DB_SSLMODE:-disable}
+      DB_REQUIRE_NON_SUPERUSER: ${DB_REQUIRE_NON_SUPERUSER:-false}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      ALGORITHM: ${ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
+      REDIS_URL: redis://redis:6379/0
+      FORECAST_CACHE_TTL_SECONDS: ${FORECAST_CACHE_TTL_SECONDS:-43200}
+      APP_ENV: ${APP_ENV:-production}
+      DEBUG: ${DEBUG:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:8080}
+      # Empty = Host header not restricted. Set it to the public hostname plus
+      # localhost once the permanent URL exists (scripts/set_public_url.ps1 does).
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    ports:
+      # Loopback-only by default; LAN users reach the app through the frontend proxy.
+      - "${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      # Trust the nginx proxy so logs/audit record the real client IP, not the proxy container IP.
+      - --proxy-headers
+      - --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-*}
+    healthcheck:
+      # /ready is a genuine readiness probe: it fails while the database is
+      # unreachable, so the proxy is never put in front of an API that cannot
+      # serve requests. /health stays a liveness probe that answers 200.
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/ready"]
+      interval: 15s
+      timeout: 5s
+      start_period: 45s
+      retries: 5
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Baked into the bundle at build time; nginx proxies /api to the backend.
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    restart: unless-stopped
+    logging: *default-logging
+    stop_grace_period: 15s
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Loopback by default: employees use the named tunnel hostname, nobody
+      # needs to reach this port directly. Set FRONTEND_BIND=0.0.0.0 for LAN use.
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-8080}:80"
+    healthcheck:
+      # 127.0.0.1 (not localhost): nginx listens on IPv4 only, while localhost
+      # resolves to ::1 inside the container.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+
+  # One-shot schema migration. Run explicitly after deploying a new image:
+  #   docker compose run --rm migrate
+  # It is not part of `up`, so a bad migration can never race the rollout, and
+  # it uses the owner role (MIGRATION_DATABASE_URL) rather than the runtime role.
+  migrate:
+    profiles: ["tools"]
+    build:
+      context: ../stefab-backend
+      dockerfile: Dockerfile
+    restart: "no"
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+        required: false
+    environment:
+      DATABASE_URL: ${APP_DATABASE_URL:-postgresql://${POSTGRES_USER:-stefab_app}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-stefab}}
+      MIGRATION_DATABASE_URL: ${APP_MIGRATION_DATABASE_URL:-}
+      DB_SSLMODE: ${DB_SSLMODE:-disable}
+      APP_ENV: ${APP_ENV:-production}
+    command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
+
+  # Permanent HTTPS hostname through a named Cloudflare Tunnel. Opt-in: no
+  # token, no service. The token is a credential - it lives in .env only.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      frontend:
+        condition: service_healthy
+        required: false
+    # Fail loudly only when this profile is actually started. A `:?` here would
+    # break every plain `docker compose up`, because Compose interpolates the
+    # whole file even for services whose profile is not enabled.
+    command:
+      - "sh"
+      - "-c"
+      - |
+        if [ -z "$$CLOUDFLARE_TUNNEL_TOKEN" ]; then
+          echo "ERROR: CLOUDFLARE_TUNNEL_TOKEN is empty - set it in .env and rerun scripts/tunnel-up.ps1" >&2
+          exit 1
+        fi
+        exec cloudflared tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+      CLOUDFLARE_TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+
+volumes:
+  # PG18 data directory. The previous postgres:16 volume is kept untouched
+  # as stefab_db_data so the pre-demo state can be restored.
+  stefab_db_data:
+    name: ${DB_VOLUME_NAME:-stefab_db_data_pg18}
