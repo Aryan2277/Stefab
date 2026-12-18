@@ -17,7 +17,7 @@ const modelName = id => ({
 function ForecastComparison({ detail }) {
   const results = detail.model_forecasts || [];
   if (!results.length) {
-    return <p className="text-sm mb-4 text-amber-800">Showing {detail.model_used}. No paired forecast is available.</p>;
+    return <p className="text-sm mb-4 text-amber-800">Showing {detail.model_used}. {detail.unavailable_models?.length ? 'Model inference failed. Refresh to retry.' : 'Import orders for at least four completed months to compare both models.'}</p>;
   }
   return (
     <section className="card p-5 mb-5">
@@ -166,7 +166,7 @@ export default function DemandForecast() {
     <div>
       <PageHeader
         title="Demand Forecast"
-        subtitle="Demand estimates from stored order history"
+        subtitle="Compare Amazon Chronos forecasts using stored order history"
         icon={TrendingUp}
         actions={
           <button onClick={() => { fetchSummary(); if (selectedMachineId) { setSelectedMachineId(null); setTimeout(() => setSelectedMachineId(selectedMachineId), 0); } }} className="btn-secondary text-xs">
@@ -210,7 +210,7 @@ export default function DemandForecast() {
           </div>
           <div className="md:col-span-2 flex items-end pb-1">
             <span className="text-xs text-gray-500">
-              The free hosted version uses a statistical baseline. Dual Chronos forecasting is available locally.
+              Chronos Bolt Tiny and Chronos-2 (INT8) run on Render using Hugging Face ONNX exports. Each machine needs at least four completed months with orders.
             </span>
           </div>
         </div>

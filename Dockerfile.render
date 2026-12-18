@@ -9,12 +9,16 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 WORKDIR /app
 COPY stefab-backend/requirements.txt ./
-RUN grep -Ev '^(--extra-index-url|torch|prophet|cmdstanpy|scikit-learn|chronos-forecasting|transformers|pytest)' requirements.txt > web.txt && pip install --no-cache-dir -r web.txt
+RUN grep -Ev '^(--extra-index-url|torch|prophet|cmdstanpy|scikit-learn|chronos-forecasting|transformers|pytest)' requirements.txt > web.txt && pip install --no-cache-dir -r web.txt onnxruntime==1.24.4
+COPY stefab-backend/scripts/fetch_chronos.py ./scripts/fetch_chronos.py
+RUN python scripts/fetch_chronos.py
 COPY stefab-backend/app ./app
 COPY stefab-backend/alembic ./alembic
 COPY stefab-backend/alembic.ini ./
 COPY stefab-backend/scripts/seed.py ./scripts/seed.py
 COPY stefab-backend/render_site.py stefab-backend/render_start.py ./
 COPY --from=ui /ui/dist ./dist
+COPY stefab-backend/scripts/check_hosted_models.py ./scripts/check_hosted_models.py
 USER 10001
+RUN CHRONOS_RUNTIME=onnx DATABASE_URL=sqlite:// python -m scripts.check_hosted_models
 CMD ["python", "render_start.py"]

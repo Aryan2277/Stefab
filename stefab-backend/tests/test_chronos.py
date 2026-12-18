@@ -24,7 +24,11 @@ def test_load_failure(monkeypatch):
     def unavailable(model_id):
         raise OSError("offline")
 
-    monkeypatch.setattr(chronos_model, "_pipeline", unavailable)
+    if service.settings.CHRONOS_RUNTIME == "onnx":
+        from app.ml import chronos_onnx
+        monkeypatch.setattr(chronos_onnx, "session", unavailable)
+    else:
+        monkeypatch.setattr(chronos_model, "_pipeline", unavailable)
     history = [{"ds": f"2025-0{i+1}-01", "y": 5} for i in range(6)]
     primary, outputs, failed = service._compute_forecast_points(history, 5)
     assert not outputs
@@ -93,4 +97,9 @@ def test_paired_cpu_inference():
         assert result.mape_score >= 0 and 0 <= result.confidence_pct <= 100
         assert [p.month for p in result.points] == ["Jan-26", "Feb-26", "Mar-26", "Apr-26", "May-26"]
         assert all(0 <= p.lower_bound <= p.predicted_qty <= p.upper_bound for p in result.points)
-        assert chronos_model._pipeline(result.model_used) is chronos_model._pipeline(result.model_used)
+        if service.settings.CHRONOS_RUNTIME == "onnx":
+            from app.ml.chronos_onnx import session
+            name = "bolt" if result.model_used == chronos_model.MODEL_IDS[0] else "chronos2"
+            assert session(name) is session(name)
+        else:
+            assert chronos_model._pipeline(result.model_used) is chronos_model._pipeline(result.model_used)

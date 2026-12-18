@@ -60,9 +60,19 @@ def forecast_chronos(history, forecast_months, model_id, skip_months=0):
     holdout = min(3, max(1, len(values) // 5))
     # Serialize cold starts and inference to limit peak CPU memory.
     with _inference_lock:
-        pipeline = _pipeline(model_id)
-        validation = _predict(pipeline, values[:-holdout], holdout, model_id)[:, 1]
-        future = _predict(pipeline, values, forecast_months + skip_months, model_id)[skip_months:]
+        if settings.CHRONOS_RUNTIME == "onnx":
+            from app.ml.chronos_onnx import predict
+
+            def run(context, horizon):
+                return predict(model_id, context, horizon)
+        else:
+            pipeline = _pipeline(model_id)
+
+            def run(context, horizon):
+                return _predict(pipeline, context, horizon, model_id)
+
+        validation = run(values[:-holdout], holdout)[:, 1]
+        future = run(values, forecast_months + skip_months)[skip_months:]
 
     actual = values[-holdout:]
     mape = float(np.mean(np.abs(actual - validation) / np.maximum(actual, 1)) * 100)

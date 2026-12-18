@@ -43,7 +43,8 @@ class ForecastInProgressError(RuntimeError):
 def forecast_config_hash(forecast_months: int = 5) -> str:
     """Stable hash for the forecast configuration that determines results."""
     payload = {
-        "engine": "chronos_pair_v2",
+        "engine": "chronos_pair_v3",
+        "runtime": settings.CHRONOS_RUNTIME,
         "forecast_months": int(forecast_months),
         "models": MODEL_IDS,
         "chronos_enabled": settings.CHRONOS_ENABLED,

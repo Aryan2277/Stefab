@@ -15,7 +15,8 @@ def main():
             and (url.username or "").startswith("stefab_hosted.") and url.database == "postgres"):
         raise RuntimeError("Use the stefab_hosted Supabase session pooler URL on port 5432")
     os.environ.pop("MIGRATION_DATABASE_URL", None)
-    os.environ["CHRONOS_ENABLED"] = "false"
+    os.environ["CHRONOS_ENABLED"] = "true"
+    os.environ["CHRONOS_RUNTIME"] = "onnx"
     os.environ["DATABASE_URL"] = url.update_query_dict({"sslmode": "require"}).render_as_string(hide_password=False)
     from app.database import engine
     from sqlalchemy import text
