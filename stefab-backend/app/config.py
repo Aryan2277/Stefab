@@ -16,6 +16,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     HF_TOKEN: Optional[SecretStr] = None
     # Preferred planning series. Both models are evaluated on each cache miss.
+    CHRONOS_ENABLED: bool = True
     CHRONOS_MODEL_ID: Literal["amazon/chronos-bolt-tiny", "amazon/chronos-2"] = "amazon/chronos-bolt-tiny"
 
     # ------------------------------------------------------------------

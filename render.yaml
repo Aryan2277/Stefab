@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: stefab-planning
+    runtime: docker
+    branch: deploy-free
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile.render
+    healthCheckPath: /api/ready
+    autoDeployTrigger: off
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: SEED_ADMIN_PASSWORD
+        generateValue: true
+      - key: SEED_PRODUCTION_MANAGER_PASSWORD
+        generateValue: true
+      - key: APP_ENV
+        value: production
+      - key: DB_SSLMODE
+        value: require
+      - key: DB_REQUIRE_NON_SUPERUSER
+        value: "true"
+      - key: DB_POOL_SIZE
+        value: "4"
+      - key: DB_MAX_OVERFLOW
+        value: "2"
+      - key: CORS_ORIGINS
+        value: '[]'
+      - key: IMPORT_MAX_ROWS
+        value: "5000"
+      - key: IMPORT_MAX_FILE_SIZE_MB
+        value: "3"

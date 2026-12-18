@@ -166,7 +166,7 @@ export default function DemandForecast() {
     <div>
       <PageHeader
         title="Demand Forecast"
-        subtitle="Compare Amazon Chronos forecasts using stored order history"
+        subtitle="Demand estimates from stored order history"
         icon={TrendingUp}
         actions={
           <button onClick={() => { fetchSummary(); if (selectedMachineId) { setSelectedMachineId(null); setTimeout(() => setSelectedMachineId(selectedMachineId), 0); } }} className="btn-secondary text-xs">
@@ -210,7 +210,7 @@ export default function DemandForecast() {
           </div>
           <div className="md:col-span-2 flex items-end pb-1">
             <span className="text-xs text-gray-500">
-              Both models run together. Only the planning series contributes to the totals below.
+              The free hosted version uses a statistical baseline. Dual Chronos forecasting is available locally.
             </span>
           </div>
         </div>
@@ -245,7 +245,7 @@ export default function DemandForecast() {
         {detailLoading && (
           <div className="h-72 flex items-center justify-center text-sm text-gray-500">
             <Database size={18} className="mr-2 text-navy-600 animate-pulse" />
-            Running both Chronos models on {machine?.model_code}…
+            Preparing forecast for {machine?.model_code}…
           </div>
         )}
 
@@ -317,12 +317,12 @@ export default function DemandForecast() {
         <div className="px-5 py-4 border-b border-gray-100">
           <h2 className="section-title">Next 3-Month Forecast Summary</h2>
           <p className="text-xs text-gray-500 mt-0.5">
-            Saved planning forecasts · {summary.length} of {machines.length} models forecast · Select a machine to refresh its results and compare both models
+            Saved planning forecasts · {summary.length} of {machines.length} models forecast · Select a machine to refresh its results
           </p>
         </div>
         {summary.length === 0 ? (
           <div className="p-8 text-center text-gray-400 text-sm">
-            No persisted forecasts yet. Select a machine model above to run both models — results appear here.
+            No persisted forecasts yet. Select a machine model above to calculate a forecast — results appear here.
           </div>
         ) : (
           <div className="overflow-x-auto">

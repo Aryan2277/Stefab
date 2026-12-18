@@ -46,6 +46,7 @@ def forecast_config_hash(forecast_months: int = 5) -> str:
         "engine": "chronos_pair_v2",
         "forecast_months": int(forecast_months),
         "models": MODEL_IDS,
+        "chronos_enabled": settings.CHRONOS_ENABLED,
         "primary": settings.CHRONOS_MODEL_ID,
         "month": date.today().strftime("%Y-%m"),
     }
@@ -113,7 +114,7 @@ def _compute_forecast_points(historical: List[Dict], forecast_months: int):
     outputs = []
     failed = []
     limited = sum(row["y"] != 0 for row in completed) < 4
-    if not limited:
+    if settings.CHRONOS_ENABLED and not limited:
         for model_id in MODEL_IDS:
             try:
                 points, mape, score, _ = forecast_chronos(
@@ -251,7 +252,7 @@ def run_forecast_for_machine(
             historical_last_12=_historical_for_chart(historical),
         )
 
-        if len(outputs) == len(MODEL_IDS):
+        if not settings.CHRONOS_ENABLED or len(outputs) == len(MODEL_IDS):
             set_cache(cache_key, response.model_dump())
         return response
 
@@ -324,7 +325,8 @@ def create_forecast_run(
         # Another model may have replaced this job's future rows since completion.
         current = db.query(ForecastResult.machine_id).filter(
             ForecastResult.data_version == data_version,
-            ForecastResult.model_used == settings.CHRONOS_MODEL_ID,
+            (ForecastResult.model_used == settings.CHRONOS_MODEL_ID if settings.CHRONOS_ENABLED
+             else ForecastResult.model_used.like("Statistical Baseline%")),
             ForecastResult.forecast_month >= date.today(),
         ).group_by(ForecastResult.machine_id).having(func.count() >= forecast_months)
         if db.query(Machine).filter(Machine.is_active == True, ~Machine.id.in_(current)).first():
