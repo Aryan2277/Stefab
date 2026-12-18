@@ -28,6 +28,16 @@ def main():
     subprocess.run([sys.executable, "scripts/seed.py"], check=True)
     for key in ("SEED_ADMIN_PASSWORD", "SEED_PRODUCTION_MANAGER_PASSWORD"):
         del os.environ[key]
+    # Verify inference under the actual free instance memory limit. Keep the
+    # dashboard available if inference fails, and release test memory on exit.
+    try:
+        subprocess.run(
+            [sys.executable, "-m", "scripts.check_hosted_models"],
+            env={**os.environ, "DATABASE_URL": "sqlite://"},
+            check=True, timeout=30,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        print(f"Chronos runtime check failed: {exc}", flush=True)
     os.execv(sys.executable, [sys.executable, "-m", "uvicorn", "render_site:app",
                              "--host", "0.0.0.0", "--port", os.getenv("PORT", "10000")])
 
