@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import BASE_URL from '../api/baseUrl';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { landingPage, validateDisplayName } from '../utils/roles';
@@ -26,7 +27,29 @@ const DEMO_ACCOUNTS = [
   { label: 'Production', email: 'production@stefab.in', name: 'Production Manager', icon: Factory },
 ];
 
+// Retry only the read-only readiness check during a Render cold start.
+async function waitForApi(signal) {
+  const deadline = Date.now() + 150000;
+  while (!signal.aborted && Date.now() < deadline) {
+    try {
+      const response = await fetch(`${BASE_URL}/ready`, {
+        cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
+      });
+      if (response.ok && (await response.json()).status === 'ready') return true;
+      if (response.status >= 400 && response.status < 500) return false;
+    } catch {
+      if (signal.aborted) return false;
+    }
+    await new Promise(resolve => setTimeout(resolve, 4000));
+  }
+  return false;
+}
+
 export default function Login() {
+  const pending = useRef(null);
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => () => pending.current?.abort(), []);
   const [displayName, setDisplayName] = useState('');
   const [nameError, setNameError] = useState(null);
   const [email, setEmail] = useState('');
@@ -43,6 +66,7 @@ export default function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!email || !password) {
       setError('Please enter both email and password.');
       return;
@@ -62,6 +86,17 @@ export default function Login() {
     setSubmitting(true);
     setError(null);
 
+    const controller = new AbortController();
+    pending.current = controller;
+    setWaiting(true);
+    const ready = await waitForApi(controller.signal);
+    if (controller.signal.aborted) return;
+    setWaiting(false);
+    if (!ready) {
+      setError('The planning server is still unavailable. Please try again shortly. Your password was not sent.');
+      setSubmitting(false);
+      return;
+    }
     const result = await login(email, password, displayName.trim());
     if (result.success) {
       navigate(from !== '/' ? from : landingPage(result.role), { replace: true });
@@ -251,7 +286,7 @@ export default function Login() {
                   {submitting ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Logging In...</span>
+                      <span role="status">{waiting ? 'Connecting to server… This may take a couple of minutes.' : 'Logging In...'}</span>
                     </>
                   ) : (
                     <>
